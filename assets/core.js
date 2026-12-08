@@ -12,6 +12,12 @@ export function identificationDraft(record){
   return draft;
 }
 export function title(r){if(r.recordKind==='document')return r.documentTitle||r.documentType||'Documento sin identificar';return [r.brand,r.model].filter(Boolean).join(' ')||'Máquina sin identificar';}
+export function machineCardTitle(r){
+  if(r.recordKind==='document')return r.documentTitle||r.documentType||'Documento sin identificar';
+  const name=[r.brand,r.model,r.version].map(value=>String(value??'').trim()).filter(Boolean).join(' ')||'Máquina sin identificar';
+  const year=String(r.year??'').trim();
+  return name+(year?` (${year})`:'');
+}
 export function missing(r){return (r.recordKind==='document'?['documentTitle','documentType']:requiredFields).filter(k=>!String(r[k]??'').trim());}
 export function validateRecord(r,others=[]){
   if(!r.id)throw Error('Falta el número de ficha.');

@@ -5,7 +5,7 @@ import {attachCombo,closePicker} from './combo.js?v=1.4.2';
 import {incorporateInventory} from './inventory.js?v=1.6.1';
 import {relationCandidates,searchRelations} from './relations.js?v=1.6.1';
 import {centralFields,fields,fieldMap,bulkFields,manufactureFields,standaloneDocumentFields,optionalFields,observationFields} from './schema.js?v=1.6.1';
-import {emptyCatalog,newRecord,identificationDraft,title,missing,normalize,validateRecord,parseCatalog,serialize,saveRecord,filterRecords,mergeCatalogs} from './core.js?v=1.6.1';
+import {emptyCatalog,newRecord,identificationDraft,title,machineCardTitle,missing,normalize,validateRecord,parseCatalog,serialize,saveRecord,filterRecords,mergeCatalogs} from './core.js?v=1.6.3';
 import {readLocal,writeLocal,download} from './storage.js?v=1.4.2';
 import * as github from './github.js?v=1.4.2';
 import {prepareImage,rotateImage} from './media.js?v=1.4.2';
@@ -48,7 +48,7 @@ function render(){
 }
 function card(r){
   const isDocument=r.recordKind==='document',year=String(r.year??'').trim(),serial=String(r.serial??'').trim();
-  const cardTitle=title(r)+(!isDocument&&year?` (${year})`:'');
+  const cardTitle=machineCardTitle(r);
   const cardCode=isDocument?r.id:(serial||'Sin nº de serie');
   const c=node('article','card'+(state.selected.has(r.id)?' selected':''));const label=node('label','card-check');const check=node('input');check.type='checkbox';check.checked=state.selected.has(r.id);check.setAttribute('aria-label',`Seleccionar ${r.id}`);check.onchange=()=>{check.checked?state.selected.add(r.id):state.selected.delete(r.id);render();};label.append(check);c.append(label);
   const b=node('button','card-open');b.setAttribute('aria-label',`Editar ${r.inventory||cardCode}, ${cardTitle}`);b.onclick=()=>openRecord(r.id);
