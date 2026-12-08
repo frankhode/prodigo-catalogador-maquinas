@@ -17,3 +17,5 @@ test('filtering supports accented, case-insensitive partial words and preserves 
 test('image metadata has independent reusable lists and saved options survive later editing',()=>{
  let c=saveRecord(emptyCatalog(),{...newRecord(),images:[{id:'im1',src:'data:image/webp;base64,AAAA',view:'Rodillo',caption:'Detalle del teclado'}]});assert.ok(vocabularyFor(c,'image.view').includes('Rodillo'));assert.ok(vocabularyFor(c,'image.caption').includes('Detalle del teclado'));c=saveRecord(c,{...c.records[0],images:[]});assert.ok(vocabularyFor(c,'image.view').includes('Rodillo'));
 });
+
+test('De autor is a standard view and does not leak into the caption list',()=>{const c=emptyCatalog();assert.ok(vocabularyFor(c,'image.view').includes('De autor'));assert.ok(vocabularyFor(c,'image.view').includes('Otro'));assert.ok(!vocabularyFor(c,'image.caption').includes('De autor'));});

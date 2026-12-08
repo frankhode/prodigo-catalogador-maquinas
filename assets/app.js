@@ -1,6 +1,6 @@
 import * as shared from './supabase-catalog.js?v=1.6.1';
 import {sharedPatch,stripSharedFields,applyCommonFields,hydrateSharedRecord} from './shared-fields.js?v=1.6.1';
-import {vocabularyFor} from './vocabulary.js?v=1.6.1';
+import {vocabularyFor} from './vocabulary.js?v=1.6.4';
 import {attachCombo,closePicker} from './combo.js?v=1.4.2';
 import {incorporateInventory} from './inventory.js?v=1.6.1';
 import {relationCandidates,searchRelations} from './relations.js?v=1.6.1';
@@ -38,6 +38,7 @@ function render(){
   const visibleIds=new Set(visible.map(r=>r.id));for(const id of state.selected)if(!visibleIds.has(id))state.selected.delete(id);
   $('count').textContent=`${visible.length} de ${museumRecords.length} objetos${state.selected.size?` · ${state.selected.size} seleccionadas`:''}`;
   $('bulk-open').disabled=!state.sharedReady||!state.selected.size;
+  $('image-bulk-open').disabled=!state.sharedReady||!visible.some(r=>r.images.length);
   $('gallery').replaceChildren(...visible.map(card));$('gallery').classList.toggle('images-only',$('images-only').checked);
   $('gallery').style.setProperty('--card-size',['155px','230px','320px','440px'][state.size]);$('size').textContent=`Miniaturas: ${['pequeñas','medianas','grandes','muy grandes'][state.size]}`;
   $('empty').hidden=visible.length>0;$('empty-title').textContent=c.records.length?'Sin coincidencias':'La colección empieza acá';$('empty-text').textContent=c.records.length?'Probá con otros filtros o términos.':'Leé las máquinas del inventario o recuperá tu catálogo JSON.';$('empty-new').hidden=true;
@@ -258,7 +259,52 @@ async function saveProduction(c,records){
   }
   try{await commit(c,{remoteDirty:false});}catch(e){state.catalog=c;state.sharedReady=false;throw Error('Supabase confirmó el guardado, pero falló la copia local. Recargá antes de continuar.');}
 }
+// Image selection is separate from machine selection; no inferred classification.
+let authorImages=[];
+const authorSelection=new Set();
+function imageKey(record,image){return JSON.stringify([record.id,image.id]);}
+function renderAuthorImages(){
+  const scope=$('image-bulk-scope').value;
+  const visible=authorImages.filter(({image})=>scope==='all'||(image.view||'General')===scope);
+  const keys=new Set(visible.map(({key})=>key));for(const key of authorSelection)if(!keys.has(key))authorSelection.delete(key);
+  const update=()=>{$('image-bulk-count').textContent=authorSelection.size+' seleccionadas / '+visible.length+' imágenes';$('image-bulk-apply').disabled=!authorSelection.size||state.busy;};
+  $('image-bulk-grid').replaceChildren(...visible.map(({record,image,key})=>{
+    const label=node('label','image-bulk-card');const check=node('input');check.type='checkbox';check.checked=authorSelection.has(key);check.setAttribute('aria-label',record.inventory+' · '+image.name);
+    check.onchange=()=>{check.checked?authorSelection.add(key):authorSelection.delete(key);update();};
+    const img=node('img');img.src=image.thumb||image.src;img.alt=image.name||'Fotografía';img.loading='lazy';
+    label.append(check,img,node('span','',record.inventory+' · '+(image.view||'General')));return label;
+  }));update();
+}
+function openAuthorImages(){
+  if(!state.sharedReady)return;
+  authorSelection.clear();
+  authorImages=state.visible.filter(r=>!state.selected.size||state.selected.has(r.id)).flatMap(record=>record.images.filter(image=>image.view!=='De autor').map(image=>({record,image,key:imageKey(record,image)})));
+  $('image-bulk-scope').replaceChildren(option('all','Todas las vistas'),...[...new Set(authorImages.map(({image})=>image.view||'General'))].sort((a,b)=>a.localeCompare(b,'es')).map(v=>option(v)));
+  $('image-bulk-error').textContent='';renderAuthorImages();$('image-bulk-dialog').showModal();
+}
+async function applyAuthorImages(){
+  if(!authorSelection.size)return;
+  const chosen=authorImages.filter(({key})=>authorSelection.has(key));
+  if(!confirm('¿Clasificar '+chosen.length+' imágenes como «De autor»?'))return;
+  let next=state.catalog;const changes=new Map();
+  for(const {record,image} of chosen){
+    const original=state.catalog.records.find(r=>r.id===record.id);
+    const current=original?.images.find(im=>im.id===image.id);
+    if(!current||JSON.stringify(current)!==JSON.stringify(image))throw Error('Las imágenes cambiaron. Cerrá y volvé a abrir la selección.');
+    const r=changes.get(record.id)||structuredClone(original);
+    r.images.find(im=>im.id===image.id).view='De autor';changes.set(record.id,r);
+  }
+  for(const r of changes.values())next=saveRecord(next,r);
+  await saveProduction(next,[...changes.values()]);
+  authorSelection.clear();authorImages=[];$('image-bulk-dialog').close();notice(chosen.length+' imágenes clasificadas como De autor.');
+}
 function bind(){
+  $('image-bulk-open').onclick=openAuthorImages;
+  $('image-bulk-scope').onchange=renderAuthorImages;
+  $('image-bulk-select').onclick=()=>{const scope=$('image-bulk-scope').value;for(const {image,key} of authorImages)if(scope==='all'||(image.view||'General')===scope)authorSelection.add(key);renderAuthorImages();};
+  $('image-bulk-clear').onclick=()=>{authorSelection.clear();renderAuthorImages();};
+  $('image-bulk-apply').onclick=()=>action(applyAuthorImages,'image-bulk-error');
+  $('image-bulk-dialog').addEventListener('cancel',e=>{if(state.busy)e.preventDefault();});
   const mobile=matchMedia('(max-width:700px)');const filterPanel=document.querySelector('.mobile-filters');const photoToggle=$('mobile-photo-toggle');const photoPanel=document.querySelector('.media');if(mobile.matches)filterPanel.open=false;mobile.addEventListener('change',e=>{filterPanel.open=!e.matches;});photoToggle.onclick=()=>{const collapsed=photoPanel.classList.toggle('photo-collapsed');photoToggle.setAttribute('aria-expanded',String(!collapsed));photoToggle.textContent=collapsed?'Foto ▸':'Foto ▾';};
   $('shared-read').onclick=()=>action(refreshProduction,'data-error');
   $('shared-write').hidden=true;
@@ -295,7 +341,7 @@ function bind(){
   $('bulk-open').onclick=()=>{$('bulk-summary').textContent=`${state.selected.size} máquinas seleccionadas: ${[...state.selected].slice(0,6).join(', ')}${state.selected.size>6?'…':''}`;$('bulk-error').textContent='';$('bulk-value').value='';bulkOptions();$('bulk-dialog').showModal();};
   $('bulk-field').onchange=bulkOptions;
   $('bulk-form').onsubmit=e=>{e.preventDefault();action(async()=>{const key=$('bulk-field').value,value=$('bulk-value').value.trim();if(!value)throw Error('Ingresá un valor.');if(!confirm(`¿Aplicar «${value}» a ${state.selected.size} máquinas?`))return;let next=state.catalog;for(const id of state.selected){const r=structuredClone(next.records.find(r=>r.id===id));r[key]=value;next=saveRecord(next,r);}await saveProduction(next,next.records.filter(r=>state.selected.has(r.id)));state.selected.clear();$('bulk-dialog').close();render();notice('Cambio aplicado a las fichas seleccionadas.');},'bulk-error');};
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!state.busy&&!$('editor').open&&!$('bulk-dialog').open)action(refreshProduction);});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!state.busy&&!$('editor').open&&!$('bulk-dialog').open&&!$('image-bulk-dialog').open)action(refreshProduction);});
   window.addEventListener('beforeunload',e=>{if(isDirty()){e.preventDefault();e.returnValue='';}});
 }
 function bulkOptions(){closePicker();}
