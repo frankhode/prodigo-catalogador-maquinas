@@ -75,3 +75,13 @@ export async function relationThumbnail(path){
  });
  return thumbnailClient.get(path);
 }
+
+export async function collectionRequest(path,method='GET',body){
+  const db=await client();
+  if(method==='POST')return check(await db.from('collection_items').upsert(body,{onConflict:'collection_id,item_id',ignoreDuplicates:true}));
+  const [table,params]=path.split('?'),query=new URLSearchParams(params);
+  if(method==='DELETE')return check(await db.from(table).delete().eq('item_id',query.get('item_id').slice(3)).eq('collection_id',query.get('collection_id').slice(3)));
+  if(table==='collections')return check(await db.from(table).select('id,name').order('name'));
+  if(table==='inventory_items')return check(await db.from(table).select('id,code').eq('code',query.get('code').slice(3)).limit(2));
+  return check(await db.from(table).select('collection_id').eq('item_id',query.get('item_id').slice(3)));
+}

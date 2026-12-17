@@ -1,4 +1,4 @@
-import * as shared from './supabase-catalog.js?v=thumb1';
+import * as shared from './supabase-catalog.js?v=collections1';
 import {sharedPatch,stripSharedFields,applyCommonFields,hydrateSharedRecord} from './shared-fields.js?v=1.6.1';
 import {vocabularyFor} from './vocabulary.js?v=1.6.4';
 import {attachCombo,closePicker} from './combo.js?v=1.4.2';
@@ -66,6 +66,9 @@ function openRecord(id,queue){
   state.image=Math.max(0,state.draft.images.findIndex(im=>im.id===state.draft.primaryImageId));
   $('editor-error').textContent='';$('record-id').textContent=`${state.draft.inventory||'SIN INVENTARIO'} · FICHA ${state.draft.id}`;$('editor-title').textContent=title(state.draft);$('delete-record').hidden=true;
   $('record-source').hidden=!state.draft.inventorySource;$('record-source').textContent=`Inventario ${state.draft.inventory} · Podés corregir los datos en esta ficha. Los datos comunes se guardan directamente en el inventario.`;
+  membership?.box.remove();
+  membership=collectionPicker('code=eq.'+encodeURIComponent(state.draft.inventory),markDirty);
+  $('fields').after(membership.box);
   renderIdentification();renderMedia();if(!$('editor').open)$('editor').showModal();if(!matchMedia('(max-width:700px)').matches)focusField();
 }
 function focusField(){requestAnimationFrame(()=>{$('fields').querySelector('input,select,textarea,button')?.focus({preventScroll:true});});}
@@ -197,7 +200,7 @@ function renderMedia(){
 async function persistDraft(next=false){
   const r=structuredClone(state.draft);for(const [key] of fields)if(typeof r[key]==='string')r[key]=r[key].trim();
   const required=r.recordKind==='document'?['documentType','documentTitle']:['inventory','denomination','brand','model'];const absent=required.filter(k=>!String(r[k]||'').trim());if(absent.length){state.tab=0;renderIdentification();throw Error('Completá los campos de identificación obligatorios: '+absent.map(k=>fieldMap.get(k)?.[1]||k).join(', ')+'.');}r.status='Catalogada';
-  validateRecord(r,state.catalog.records);await saveProduction(saveRecord(state.catalog,r),[r]);state.dirty=false;
+  validateRecord(r,state.catalog.records);await membership.save();await saveProduction(saveRecord(state.catalog,r),[r]);state.dirty=false;
   const index=state.queue.indexOf(r.id);const nextId=index>=0?state.queue[index+1]:null;
   if(next&&nextId&&nextId!==r.id){openRecord(nextId,state.queue);}else{state.draft=null;$('editor').close();notice(next?'Ficha guardada. Terminaste el recorrido.':'Ficha guardada en Supabase.');}
 }
@@ -363,4 +366,42 @@ async function init(){
   try{await refreshProduction();}catch(e){notice('No se pudo conectar al catálogo compartido: '+e.message,true);}
   state.busy=false;document.body.classList.remove('busy');
 }
+
+let membership;
+function collectionPicker(filter,changed){
+  const box=document.createElement('fieldset');
+  box.style.cssText='grid-column:1/-1;min-width:0;margin:12px 0;border:1px solid #9996;border-radius:8px;padding:12px';
+  box.textContent='Cargando colecciones…';
+  const inputs=[];
+  let item;
+  async function load(){
+    const rows=await collectionRequest('inventory_items?select=id,code&'+filter+'&limit=2');
+    if(rows.length!==1){box.textContent='Colecciones · Sin vínculo único con Inventario';return;}
+    item=rows[0];
+    const [list,links]=await Promise.all([collectionRequest('collections?select=id,name&order=name'),collectionRequest('collection_items?select=collection_id&item_id=eq.'+item.id)]);
+    box.replaceChildren();
+    const title=document.createElement('legend');
+    title.textContent='Colecciones · '+item.code;box.append(title);
+    for(const c of list){
+      const label=document.createElement('label'),input=document.createElement('input');
+      input.type='checkbox';input.style.cssText='width:auto;height:auto;margin:0';
+      label.style.cssText='display:inline-flex;align-items:center;gap:7px;padding:8px';
+      input.checked=input.defaultChecked=links.some(l=>l.collection_id===c.id);
+      input.onchange=changed;inputs.push(input);label.append(input,c.name);box.append(label);
+      input.value=c.id;
+    }
+  }
+  load().catch(()=>{box.textContent='No se pudieron leer las colecciones. Volvé a abrir la ficha para editarlas.';});
+  return {box,filter,async save(){
+    for(const input of inputs){
+      const value=input.checked;
+      if(input.defaultChecked===value)continue;
+      const link={item_id:item.id,collection_id:input.value};
+      if(value)await collectionRequest('collection_items?on_conflict=collection_id,item_id','POST',link);
+      else await collectionRequest('collection_items?item_id=eq.'+item.id+'&collection_id=eq.'+input.value,'DELETE');
+      input.defaultChecked=value;
+    }
+  }};
+}
+const collectionRequest=shared.collectionRequest;
 init();
