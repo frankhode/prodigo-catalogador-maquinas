@@ -1,4 +1,4 @@
-import * as shared from './supabase-catalog.js?v=1.6.1';
+import * as shared from './supabase-catalog.js?v=objectsearch1';
 import {sharedPatch,stripSharedFields,applyCommonFields,hydrateSharedRecord} from './shared-fields.js?v=1.6.1';
 import {vocabularyFor} from './vocabulary.js?v=1.6.4';
 import {attachCombo,closePicker} from './combo.js?v=1.4.2';
@@ -106,7 +106,8 @@ function addLink(target,type,relation){if(target===state.draft.id)return;const l
 function relationPreview(candidate){
   const photo=node('span','relation-photo'),placeholder=node('span','relation-placeholder','Sin foto');
   placeholder.hidden=Boolean(candidate.photo);photo.append(placeholder);
-  if(candidate.photo){const img=node('img');img.alt='';img.loading='lazy';img.decoding='async';img.onerror=()=>{img.remove();placeholder.hidden=false;};img.src=candidate.photo;photo.append(img);}
+  if(candidate.photoPath){const img=node('img');img.alt='';img.loading='lazy';img.decoding='async';img.onerror=()=>{img.remove();placeholder.hidden=false;};photo.append(img);shared.relationPhoto(candidate.photoPath).then(url=>{if(img.isConnected){placeholder.hidden=true;img.src=url;}}).catch(()=>{img.remove();placeholder.hidden=false;});}
+  else if(candidate.photo){const img=node('img');img.alt='';img.loading='lazy';img.decoding='async';img.onerror=()=>{img.remove();placeholder.hidden=false;};img.src=candidate.photo;photo.append(img);}
   const info=node('span','relation-info');info.append(node('strong','',candidate.label));
   if(candidate.detail)info.append(node('small','',candidate.detail));
   return [photo,info];
@@ -119,7 +120,7 @@ function chooseRelation(target,type,picker,candidate){
   panel.append(node('label','','Tipo de relación'),select,save,cancel);
   if(picker)picker.replaceWith(panel);else form.append(panel);select.focus();
 }
-function linkCode(code){const existing=allDocuments().find(r=>r.inventory===code);chooseRelation(existing?.id||code,existing?.documentType||'Objeto de inventario');}
+async function linkCode(code){const draft=state.draft;try{const items=await shared.readMachineInventory({allDestinations:true});if(state.draft!==draft)return;const item=items.find(i=>i.code===code);if(!item||code===draft.inventory)throw Error('El objeto no está vigente o es la misma ficha.');const n=ProdigoObjectSearch.makeNodes([item])[0];chooseRelation(code,n.type,null,{...n,label:code+' · '+n.title,photoPath:item.photo_path});}catch(e){$('editor-error').textContent=e.message;}}
 function renderDocuments(form){
  const intro=node('div','field-control wide');const description=node('em','','Material complementario, manuales, garantías, otros objetos de la colección vinculados, etc.');description.style.fontSize='13px';description.style.color='var(--muted)';intro.append(description);form.append(intro);
  const links=state.draft.documents||[];
@@ -129,16 +130,16 @@ function renderDocuments(form){
  create.onclick=()=>{const request=crypto.randomUUID(),source=state.draft.id;const url=new URL('https://frankhode.github.io/Prodigo_inventario/');url.searchParams.set('derived',request);const popup=window.open(url.href,'_blank');if(!popup){$('editor-error').textContent='Permití abrir una nueva pestaña para inventariar.';return;}const receive=event=>{if(event.origin!==url.origin||event.source!==popup||event.data?.type!=='prodigo-inventory-created'||event.data.request!==request||!/^P\\d{6}$/.test(event.data.code))return;window.removeEventListener('message',receive);if(state.draft?.id!==source)return;state.tab=4;renderIdentification();linkCode(event.data.code);};window.addEventListener('message',receive);const panel=node('div','field-control wide'),code=node('input'),manual=node('button','','Vincular número asignado');code.placeholder='P000000';manual.type='button';manual.onclick=()=>{if(!/^P\\d{6}$/.test(code.value.trim())){$('editor-error').textContent='Ingresá un código P válido.';return;}window.removeEventListener('message',receive);linkCode(code.value.trim());};panel.append(node('p','','Inventariá en la nueva pestaña. Al guardar se recuperará el número P. Si no vuelve automáticamente, ingresalo acá.'),code,manual);actions.after(panel);};
  link.onclick=()=>action(async()=>{
    const draft=state.draft;let items=[];
-   try{items=await shared.readMachineInventory();}catch(e){$('editor-error').textContent='No se pudo consultar el inventario; se muestran las fichas locales.';}
+   try{items=await shared.readMachineInventory({allDestinations:true});}catch(e){$('editor-error').textContent='No se pudo consultar el inventario vigente. Reintentá.';return;}
    if(state.draft!==draft||!actions.isConnected)return;
    const panel=node('div','field-control wide relation-picker'),search=node('input'),results=node('div','relation-results'),count=node('div','relation-count'),more=node('button','subtle','Ver más resultados'),cancel=node('button','subtle','Cancelar');
    search.type='search';search.placeholder='Buscar en todos los campos…';search.setAttribute('aria-label','Buscar objetos relacionados');
    search.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();e.stopPropagation();}};
    results.setAttribute('aria-label','Objetos relacionados');count.setAttribute('aria-live','polite');more.type=cancel.type='button';
    cancel.onclick=()=>{$('editor-error').textContent='';renderIdentification();};
-   const candidates=relationCandidates(allDocuments(),items,draft);let limit=30;
+   const paths=new Map(items.map(i=>[i.code,i.photo_path]));const candidates=ProdigoObjectSearch.makeNodes(items).filter(n=>n.id!==draft.inventory).map(n=>({...n,type:n.type,label:n.id+' · '+n.title,photoPath:paths.get(n.id)}));let limit=30;
    const render=()=>{
-     const matches=searchRelations(candidates,search.value),visible=matches.slice(0,limit);
+     const matches=candidates.filter(c=>ProdigoObjectSearch.nodeMatches(c,search.value)),visible=matches.slice(0,limit);
      results.replaceChildren(...visible.map(c=>{
        const button=node('button','relation-result');button.type='button';button.append(...relationPreview(c));button.onclick=()=>chooseRelation(c.id,c.type,panel,c);return button;
      }));
