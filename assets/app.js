@@ -1,4 +1,4 @@
-import * as shared from './supabase-catalog.js?v=objectsearch2';
+import * as shared from './supabase-catalog.js?v=thumb1';
 import {sharedPatch,stripSharedFields,applyCommonFields,hydrateSharedRecord} from './shared-fields.js?v=1.6.1';
 import {vocabularyFor} from './vocabulary.js?v=1.6.4';
 import {attachCombo,closePicker} from './combo.js?v=1.4.2';
@@ -111,7 +111,7 @@ function relationPreview(candidate){
     const fail=()=>{img.remove();placeholder.textContent='Imagen no disponible';};
     img.onload=()=>{placeholder.hidden=true;img.style.opacity='1';};
     img.onerror=fail;photo.append(img);
-    if(candidate.photoPath)shared.relationPhoto(candidate.photoPath).then(url=>{if(img.isConnected){img.src=url;}}).catch(fail);
+    if(candidate.photoPath)shared.relationThumbnail(candidate.photoPath).then(blob=>{if(img.isConnected){const url=URL.createObjectURL(blob);const release=()=>URL.revokeObjectURL(url);img.addEventListener('load',release,{once:true});img.addEventListener('error',release,{once:true});img.src=url;}}).catch(fail);
     else img.src=candidate.photo;
   }
   const info=node('span','relation-info');info.append(node('strong','',candidate.label));
