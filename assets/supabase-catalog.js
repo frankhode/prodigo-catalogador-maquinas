@@ -64,3 +64,14 @@ export function relationPhoto(path){
   if(!relationPhotoScheduled){relationPhotoScheduled=true;queueMicrotask(flushRelationPhotos);}
   return promise;
 }
+
+let thumbnailClient;
+export async function relationThumbnail(path){
+ const c=await client();
+ thumbnailClient??=globalThis.ProdigoThumbnails.create({
+  readThumb:async p=>check(await c.storage.from('inventory-thumbnails').download(p)),
+  readOriginal:async p=>check(await c.storage.from('inventory-photos').download(p)),
+  writeThumb:async(p,b)=>check(await c.storage.from('inventory-thumbnails').upload(p,b,{contentType:'image/webp',upsert:false,cacheControl:'3600'}))
+ });
+ return thumbnailClient.get(path);
+}
