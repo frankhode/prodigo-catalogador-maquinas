@@ -3,7 +3,6 @@ import {sharedPatch,stripSharedFields,applyCommonFields,hydrateSharedRecord} fro
 import {vocabularyFor} from './vocabulary.js?v=1.6.4';
 import {attachCombo,closePicker} from './combo.js?v=1.4.2';
 import {incorporateInventory} from './inventory.js?v=1.6.1';
-import {relationCandidates,searchRelations} from './relations.js?v=1.6.1';
 import {centralFields,fields,fieldMap,bulkFields,manufactureFields,standaloneDocumentFields,optionalFields,observationFields} from './schema.js?v=1.6.1';
 import {emptyCatalog,newRecord,identificationDraft,title,machineCardTitle,missing,normalize,validateRecord,parseCatalog,serialize,saveRecord,filterRecords,mergeCatalogs} from './core.js?v=1.6.3';
 import {readLocal,writeLocal,download} from './storage.js?v=1.4.2';
@@ -102,7 +101,7 @@ const tabs=['Identificación','Fabricación','Comercialización','Procedencia y 
 const docTypes=['Manual de uso','Manual de reparación','Libro','Catálogo comercial','Publicidad','Factura','Garantía','Fotografía histórica','Correspondencia','Ephemera','Documento mecanografiado','Fuente bibliográfica','Investigación propia'];
 function allDocuments(){return [...state.catalog.records,...(state.pendingDocs||[])];}
 const relationTypes=['Pertenece al ejemplar','No pertenece al ejemplar'];
-function addLink(target,type,relation){if(target===state.draft.id)return;const links=state.draft.documents; const existing=links.find(d=>d.targetId===target);if(existing){existing.relation=relation;markDirty();}else{links.push({targetId:target,type,relation});markDirty();}renderIdentification();}
+function addLink(target,type,relation){if(target===state.draft.id)return;const links=state.draft.documents; const existing=links.find(d=>d.targetId===target||allDocuments().some(r=>r.id===d.targetId&&r.inventory===target));if(existing){existing.relation=relation;markDirty();}else{links.push({targetId:target,type,relation});markDirty();}renderIdentification();}
 function relationPreview(candidate){
   const photo=node('span','relation-photo'),placeholder=node('span','relation-placeholder','Sin foto');
   placeholder.hidden=Boolean(candidate.photo);photo.append(placeholder);
