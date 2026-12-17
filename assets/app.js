@@ -1,4 +1,4 @@
-import * as shared from './supabase-catalog.js?v=objectsearch1';
+import * as shared from './supabase-catalog.js?v=objectsearch2';
 import {sharedPatch,stripSharedFields,applyCommonFields,hydrateSharedRecord} from './shared-fields.js?v=1.6.1';
 import {vocabularyFor} from './vocabulary.js?v=1.6.4';
 import {attachCombo,closePicker} from './combo.js?v=1.4.2';
@@ -103,10 +103,17 @@ function allDocuments(){return [...state.catalog.records,...(state.pendingDocs||
 const relationTypes=['Pertenece al ejemplar','No pertenece al ejemplar'];
 function addLink(target,type,relation){if(target===state.draft.id)return;const links=state.draft.documents; const existing=links.find(d=>d.targetId===target||allDocuments().some(r=>r.id===d.targetId&&r.inventory===target));if(existing){existing.relation=relation;markDirty();}else{links.push({targetId:target,type,relation});markDirty();}renderIdentification();}
 function relationPreview(candidate){
-  const photo=node('span','relation-photo'),placeholder=node('span','relation-placeholder','Sin foto');
-  placeholder.hidden=Boolean(candidate.photo);photo.append(placeholder);
-  if(candidate.photoPath){const img=node('img');img.alt='';img.loading='lazy';img.decoding='async';img.onerror=()=>{img.remove();placeholder.hidden=false;};photo.append(img);shared.relationPhoto(candidate.photoPath).then(url=>{if(img.isConnected){placeholder.hidden=true;img.src=url;}}).catch(()=>{img.remove();placeholder.hidden=false;});}
-  else if(candidate.photo){const img=node('img');img.alt='';img.loading='lazy';img.decoding='async';img.onerror=()=>{img.remove();placeholder.hidden=false;};img.src=candidate.photo;photo.append(img);}
+  const hasPhoto=Boolean(candidate.photoPath||candidate.photo);
+  const photo=node('span','relation-photo'),placeholder=node('span','relation-placeholder',hasPhoto?'Cargando…':'Sin foto');
+  photo.append(placeholder);
+  if(hasPhoto){
+    const img=node('img');img.alt='';img.loading='lazy';img.decoding='async';img.style.opacity='0';
+    const fail=()=>{img.remove();placeholder.textContent='Imagen no disponible';};
+    img.onload=()=>{placeholder.hidden=true;img.style.opacity='1';};
+    img.onerror=fail;photo.append(img);
+    if(candidate.photoPath)shared.relationPhoto(candidate.photoPath).then(url=>{if(img.isConnected){img.src=url;}}).catch(fail);
+    else img.src=candidate.photo;
+  }
   const info=node('span','relation-info');info.append(node('strong','',candidate.label));
   if(candidate.detail)info.append(node('small','',candidate.detail));
   return [photo,info];
