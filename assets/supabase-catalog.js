@@ -39,4 +39,28 @@ export async function writeShared(records){
   return check(result);
 }
 
-export async function relationPhoto(path){const c=await client();const data=check(await c.storage.from('inventory-photos').createSignedUrl(path,300));return data.signedUrl;}
+const relationPhotoCache=new Map(),relationPhotoQueue=new Map();
+let relationPhotoScheduled=false;
+async function flushRelationPhotos(){
+  relationPhotoScheduled=false;
+  const entries=[...relationPhotoQueue];relationPhotoQueue.clear();
+  if(!entries.length)return;
+  try{
+    const c=await client();
+    const rows=check(await c.storage.from('inventory-photos').createSignedUrls(entries.map(([path])=>path),300));
+    const byPath=new Map(rows.map(row=>[row.path,row]));
+    for(const [path,job] of entries){
+      const row=byPath.get(path);
+      if(row?.signedUrl&&!row.error){job.resolve(row.signedUrl);}
+      else{relationPhotoCache.delete(path);job.reject(Error('Imagen no disponible'));}
+    }
+  }catch(e){for(const [path,job] of entries){relationPhotoCache.delete(path);job.reject(e);}}
+}
+export function relationPhoto(path){
+  const cached=relationPhotoCache.get(path);
+  if(cached&&cached.expires>Date.now())return cached.promise;
+  const promise=new Promise((resolve,reject)=>{relationPhotoQueue.set(path,{resolve,reject});});
+  relationPhotoCache.set(path,{promise,expires:Date.now()+240000});
+  if(!relationPhotoScheduled){relationPhotoScheduled=true;queueMicrotask(flushRelationPhotos);}
+  return promise;
+}
